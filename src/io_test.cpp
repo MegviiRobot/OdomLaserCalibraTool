@@ -1,6 +1,11 @@
 ﻿#include <iostream>
 #include <fstream>
+#include <cstdlib>
+#ifdef LASER_ODOM_CALIBRATION_ROS2
+#include <rclcpp/rclcpp.hpp>
+#else
 #include <ros/ros.h>
+#endif
 #include <io.h>
 #include <scan_match.h>
 #include <solver.h>
@@ -12,32 +17,70 @@ cSolver cSolve;
 
 int main(int argc, char **argv)
 {
-  ros::init(argc, argv, "calib_io");
-  ros::NodeHandle n("~");
+  std::cout << "argc: " << argc << std::endl;
+  for (int i = 0; i < argc; ++i) {
+    std::cout << "argv[" << i << "]: " << (argv[i] != nullptr ? argv[i] : "") << std::endl;
+  }
 
-//  std::string file_path = "/home/wangzhijie/Downloads/dataset/";
-//  std::string bagname = "2018-12-28-15-16-07";
+#ifdef LASER_ODOM_CALIBRATION_ROS2
+  rclcpp::init(argc, argv);
+  const rclcpp::Node::SharedPtr node = rclcpp::Node::make_shared("calib_io");
+  const std::string file_path = node->declare_parameter<std::string>("file_path", "");
+  const std::string bagname = node->declare_parameter<std::string>("bagname", "");
+  const std::string laser_topic = node->declare_parameter<std::string>("laser_topic", "scan");
+  const std::string odom_topic = node->declare_parameter<std::string>("odom_topic", "odom");
+#else
+  ros::init(argc, argv, "calib_io");
   std::string file_path;
   std::string bagname;
   std::string laser_topic;
   std::string odom_topic;
-
   ros::param::get("~file_path", file_path);
   ros::param::get("~bagname", bagname);
   ros::param::get("~laser_topic", laser_topic);
   ros::param::get("~odom_topic", odom_topic);
+#endif
 
-  std::string bagfile = file_path + bagname + ".bag";
-  std::string resultfile = file_path + bagname + "plicp_results.txt";
-  std::string syncfile = file_path + bagname + "sync_results.txt";
-  std::string smfile = file_path + bagname + "scan_match_results.txt";
-  std::string odomfile = file_path + bagname + "odom.txt";
-//  std::string laser_topic = "/scan";
-//  std::string odom_topic = "/odom";
+  std::cout << "file_path: " << file_path << std::endl;
+  std::cout << "bagname: " << bagname << std::endl;
+  std::cout << "laser_topic: " << laser_topic << std::endl;
+  std::cout << "odom_topic: " << odom_topic << std::endl;
+
+#ifdef LASER_ODOM_CALIBRATION_ROS2
+  std::string path_prefix = file_path;
+  if (!path_prefix.empty() && path_prefix[path_prefix.size() - 1] != '/') {
+    path_prefix += '/';
+  }
+  std::string bagfile = path_prefix + bagname;
+#else
+  std::string path_prefix = file_path;
+  if (!path_prefix.empty() && path_prefix[path_prefix.size() - 1] != '/') {
+    path_prefix += '/';
+  }
+  std::string bagfile = path_prefix + bagname + ".bag";
+#endif
+  std::string output_prefix = path_prefix + bagname;
+  std::string resultfile = output_prefix + "plicp_results.txt";
+  std::string syncfile = output_prefix + "sync_results.txt";
+  std::string smfile = output_prefix + "scan_match_results.txt";
+  std::string odomfile = output_prefix + "odom.txt";
   std::vector<messageIO::laserScanData> laser_data(0);
   std::vector<messageIO::odometerData> odom_data(0);
 
   dataIO.readDataFromBag(bagfile, laser_topic, odom_topic, odom_data, laser_data);
+
+  if (laser_data.size() < 2 || odom_data.size() < 2) {
+    std::cerr << colouredString(
+        "ERROR! Not enough matching bag data. Requested laser topic '" + laser_topic +
+        "' yielded " + std::to_string(laser_data.size()) + " scans; requested odometry "
+        "topic '" + odom_topic + "' yielded " + std::to_string(odom_data.size()) +
+        " messages. Check the topic names (including namespaces) and bag contents.",
+        RED, BOLD) << std::endl;
+#ifdef LASER_ODOM_CALIBRATION_ROS2
+    rclcpp::shutdown();
+#endif
+    return EXIT_FAILURE;
+  }
 
   std::cout << colouredString("Hi!", WHITE, REGULAR) << std::endl;
   std::cout << colouredString("laser size: ", WHITE, REGULAR) << laser_data.size() << '\n'
@@ -55,7 +98,12 @@ int main(int argc, char **argv)
   std::cout << colouredString("LDP numbers: ", WHITE, REGULAR) << ldp.size() << std::endl;
 
   std::cout << colouredString("Canonical scan matching...", YELLOW, REGULAR) << std::endl;
-  cScan.match(laser_data, ldp, scan_odom, match_results);
+  if (!cScan.match(laser_data, ldp, scan_odom, match_results)) {
+#ifdef LASER_ODOM_CALIBRATION_ROS2
+    rclcpp::shutdown();
+#endif
+    return EXIT_FAILURE;
+  }
   std::cout << colouredString("Matching finished!", GREEN, REGULAR) << std::endl;
 
   if (scan_odom.size() == 0) {
@@ -116,8 +164,18 @@ int main(int argc, char **argv)
 
   std::cout << colouredString("Sync results saved!", GREEN, REGULAR) << std::endl;
 
-  cSolve.calib(sync_results, 4);
+  if (!cSolve.calib(sync_results, 4)) {
+    std::cerr << colouredString(
+        "Calibration failed. Check whether the data contains enough varied robot motion.",
+        RED, BOLD) << std::endl;
+#ifdef LASER_ODOM_CALIBRATION_ROS2
+    rclcpp::shutdown();
+#endif
+    return EXIT_FAILURE;
+  }
 
-  ros::spin();
+#ifdef LASER_ODOM_CALIBRATION_ROS2
+  rclcpp::shutdown();
+#endif
   return 0;
 }

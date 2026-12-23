@@ -26,7 +26,7 @@ public:
    * storing odom from CSM.
    */
   struct csm_odom {
-    ros::Time timestamp;
+    double timestamp;
     float x;
     float y;
     float theta;
@@ -40,8 +40,8 @@ public:
    * for storing CSM results each interval.
    */
   struct csm_results {
-    ros::Time start_t;
-    ros::Time end_t;
+    double start_t;
+    double end_t;
     double T;
     double scan_match_results[3];
   };
@@ -67,7 +67,7 @@ public:
    * \param match_results. Matching results
    * each interval.
    */
-  void match(const std::vector<messageIO::laserScanData> &scan, const std::vector<LDP> &ldp,
+  bool match(const std::vector<messageIO::laserScanData> &scan, const std::vector<LDP> &ldp,
              std::vector<csm_odom> &scan_odom, std::vector<csm_results> &match_results);
 
 private:

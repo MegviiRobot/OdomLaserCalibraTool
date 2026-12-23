@@ -1,17 +1,16 @@
 ﻿#ifndef CALIB_IO_H
 #define CALIB_IO_H
 
-#include <rosbag/bag.h>
-#include <rosbag/view.h>
-#include <ros/ros.h>
-#include <sensor_msgs/LaserScan.h>
-#include <nav_msgs/Odometry.h>
-#include <sensor_msgs/JointState.h>
-#include <geometry_msgs/Vector3Stamped.h>
 #include <iostream>
 #include <eigen3/Eigen/Dense>
 #include <eigen3/Eigen/Geometry>
+#ifdef LASER_ODOM_CALIBRATION_ROS2
+#include <geometry_msgs/msg/quaternion.hpp>
+typedef geometry_msgs::msg::Quaternion CalibrationQuaternion;
+#else
 #include <geometry_msgs/Quaternion.h>
+typedef geometry_msgs::Quaternion CalibrationQuaternion;
+#endif
 
 /*!
  * \brief The messageIO class, includes rosbag interface
@@ -32,7 +31,7 @@ public:
    * read from odometer.
    */
   struct odometerData {
-    ros::Time timestamp;
+    double timestamp;
     float x;
     float y;
     float theta;
@@ -47,7 +46,7 @@ public:
    * read from LiDAR.
    */
   struct laserScanData {
-    ros::Time timestamp;
+    double timestamp;
     float time_increment;
     float scan_time;
     float max_range;
@@ -80,7 +79,7 @@ private:
    * type quaternion.
    * \return return by Yaw angle as a float.
    */
-  float getTheta(const geometry_msgs::Quaternion &q)
+  float getTheta(const CalibrationQuaternion &q)
   {
 //    Eigen::Quaternionf eigen_q(q.w, q.x, q.y, q.z);
 //    Eigen::Matrix3f r = Eigen::Matrix3f::Identity();

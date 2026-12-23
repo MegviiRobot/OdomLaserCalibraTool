@@ -1,4 +1,9 @@
 ﻿#include <scan_match.h>
+#ifdef LASER_ODOM_CALIBRATION_ROS2
+#include <rclcpp/rclcpp.hpp>
+#else
+#include <ros/ros.h>
+#endif
 
 using namespace CSM;
 
@@ -88,7 +93,7 @@ void cScanMatch::scanToLDP(const std::vector<messageIO::laserScanData> &scan,
   return;
 }
 
-void cScanMatch::match(const std::vector<messageIO::laserScanData> &scan,
+bool cScanMatch::match(const std::vector<messageIO::laserScanData> &scan,
                        const std::vector<LDP> &ldp, std::vector<csm_odom> &scan_odom,
                        std::vector<csm_results> &match_results) {
   int ldp_size = ldp.size();
@@ -106,10 +111,20 @@ void cScanMatch::match(const std::vector<messageIO::laserScanData> &scan,
 
   scan_odom.push_back(first_odom);
 
-  std::cout << '\n' << "Matching progress: ";
+  std::cout << '\n' << "Matching progress:" << std::endl;
+  int last_progress = -1;
 
   for (int i = 1; i < ldp_size; i++)
   {
+#ifdef LASER_ODOM_CALIBRATION_ROS2
+    if (!rclcpp::ok()) {
+#else
+    if (!ros::ok()) {
+#endif
+      std::cout << colouredString("Matching cancelled.", YELLOW, REGULAR) << std::endl;
+      return false;
+    }
+
     // Free covariance;
     results.cov_x_m = 0;
     results.dx_dy1_m = 0;
@@ -144,7 +159,7 @@ void cScanMatch::match(const std::vector<messageIO::laserScanData> &scan,
     last_odom.error = results.error;
 
     csm_results last_result;
-    last_result.T = scan[i].timestamp.toSec() - scan[i-1].timestamp.toSec();
+    last_result.T = scan[i].timestamp - scan[i-1].timestamp;
     last_result.start_t = scan[i-1].timestamp;
     last_result.end_t = scan[i].timestamp;
     last_result.scan_match_results[0] = results.x[0];
@@ -159,16 +174,17 @@ void cScanMatch::match(const std::vector<messageIO::laserScanData> &scan,
     else {
       invalid_matches ++;
     }
-    int progress = ((float)i / (float)ldp_size) * 100;
-
-    std::cout.width(3);
-    std::cout << progress << "%";
-    std::cout << "\b\b\b\b";
+    const int progress = (i * 100 + ldp_size - 2) / (ldp_size - 1);
+    if (progress != last_progress) {
+      std::cout << "Matching progress: " << progress << "% (" << i << "/"
+                << (ldp_size - 1) << ")" << std::endl;
+      last_progress = progress;
+    }
   }
 
   std::cout << '\n' << std::endl;
   std::cout << colouredString("Invaild matches: ", WHITE, REGULAR) << invalid_matches << std::endl;
   std::cout << colouredString("Vaild rate: ", WHITE, REGULAR) << (float)(1 - ((float)(invalid_matches) / (float)(ldp_size))) << std::endl;
 
-  return;
+  return true;
 }

@@ -28,7 +28,7 @@ public:
 
   bool solve(const std::vector<cSynchronizer::sync_data> &calib_data, int mode, double max_cond_number, struct calib_result& res);
 
-  void calib(std::vector<cSynchronizer::sync_data> &calib_data, int outliers_iterations);
+  bool calib(std::vector<cSynchronizer::sync_data> &calib_data, int outliers_iterations);
 
 private:
 
